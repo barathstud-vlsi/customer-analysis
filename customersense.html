@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CustomerSense AI prototype</title>
+<meta name="claude:search" content="A customer feedback and sentiment analysis prototype. Type reviews or upload a CSV to see sentiment, aspects, complaints and charts on a dark dashboard.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}*{box-sizing:inherit}
+html{scroll-behavior:smooth;scroll-padding-top:calc(env(safe-area-inset-top,0px) + 64px)}
+body{margin:0;background:#08080c;color:#ececf1;font:14px/1.6 Sora,system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:0 16px 40px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#08080c;z-index:10}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:6px;overflow-x:auto;padding:12px 0;background:#08080c}
+nav a{color:#b4b4c0;text-decoration:none;padding:6px 14px;border-radius:20px;border:1px solid #26262f;white-space:nowrap}nav a:hover{color:#fff;border-color:#a855f7;background:#1b1228}
+h1{font-size:clamp(28px,6vw,44px);margin:16px 0 0;letter-spacing:-1px}header p{color:#a1a1ae;margin:4px 0 16px}h2{font-size:15px;margin:0 0 10px}
+section{background:#121218;border:1px solid #23232d;border-radius:16px;padding:18px;margin:14px 0;min-width:0}
+textarea,input,select{width:100%;font:inherit;background:#08080c;color:inherit;border:1px solid #30303c;border-radius:10px;padding:10px 12px;margin:4px 0}
+input[type=file]{border-style:dashed;padding:18px}:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+button{font:inherit;font-weight:600;background:#22c55e;color:#04140a;border:0;border-radius:10px;padding:9px 16px;margin:6px 6px 0 0;cursor:pointer;transition:transform .15s}button:hover{transform:translateY(-2px)}
+button.alt{background:#23232d;color:#ececf1;font-weight:400}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.g section{margin:0}.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+#cards section{border-top:3px solid var(--c)}.big{font-size:30px;font-weight:700;color:var(--c)}
+.hero{display:flex;gap:28px;align-items:center;flex-wrap:wrap}.hero>div:last-child{flex:1;min-width:220px}
+#ring{width:170px;height:170px;border-radius:50%;display:grid;place-items:center;margin:auto}
+#ring div{width:128px;height:128px;border-radius:50%;background:#121218;display:grid;place-content:center;text-align:center}#ring b{font-size:34px;line-height:1.2}
+.bar{height:8px;border-radius:5px;margin:2px 0 10px;transition:width .4s}.pill{display:inline-block;padding:2px 10px;border-radius:20px;border:1px solid;font-size:12px}
+.x{overflow:auto;max-height:420px}table{width:100%;border-collapse:collapse;min-width:620px}td,th{text-align:left;padding:10px;border-top:1px solid #23232d}th{position:sticky;top:0;background:#121218}tbody tr:hover{background:#1a1a23}
+</style></head><body><main>
+<nav><a href="#overview">Overview</a><a href="#analyse">Analyse</a><a href="#insights">Insights</a><a href="#reviews">Reviews</a></nav>
+<header id="overview"><h1>CustomerSense AI</h1><p>Find what customers like and what they complain about. Loaded with made-up sample reviews.</p></header>
+<section class="hero"><div><div id="ring"><div><b id="score"></b>satisfaction</div></div></div><div><h2>Sentiment share</h2><div id="share"></div></div></section>
+<div class="g" id="cards"></div>
+<section id="analyse"><h2>Analyse a review</h2><textarea id="t" rows="2">The laptop is excellent, but the battery backup is terrible.</textarea><button id="go">Analyse review</button><button class="alt ex">Delivery was quick and smooth.</button><button class="alt ex">Payment failed but I was charged, very bad.</button><p id="out" aria-live="polite"></p></section>
+<section><h2>Upload CSV (needs a review_text column)</h2><input type="file" id="file" accept=".csv"><button class="alt" id="reset">Restore sample reviews</button></section>
+<div class="g g3" id="insights"><section><h2>Top complaints</h2><div id="bad"></div></section><section><h2>Most appreciated</h2><div id="good"></div></section></div>
+<section><h2>What to fix first</h2><div id="tips"></div></section>
+<section><h2>Reviews</h2><input id="q" placeholder="Search reviews"><select id="s"><option value="">All sentiments</option><option>Positive</option><option>Negative</option><option>Neutral</option><option>Mixed</option></select><div class="x"><table><thead><tr><th>Review</th><th>Sentiment</th><th>Aspects</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</main><script>
+const set=s=>new Set(s.split(' '));
+const POS=set('excellent good great amazing love loved quick fast smooth easy helpful neat value affordable best nice happy perfect awesome');
+const NEG=set('slow late terrible bad worst poor damaged broken defective rude useless overpriced expensive failed crash crashes refund problem hate disappointed drains');
+const ASPECTS={'Product quality':'quality product laptop phone',Battery:'battery charging',Pricing:'price expensive overpriced value',Delivery:'delivery shipping courier','Customer service':'service support staff',Packaging:'packaging box','User experience':'app easy interface'};
+const COMPLAINTS={'Delivery problems':'delivery shipping courier late','Product defects':'damaged broken defective','Refund issues':'refund','Poor customer support':'support service staff','High pricing':'price expensive overpriced','Payment problems':'payment charged','Technical issues':'app crash crashes battery bug'};
+const COL={Positive:'#22c55e',Negative:'#a855f7',Neutral:'#71717a',Mixed:'#3b82f6'};
+const match=(map,w)=>Object.keys(map).filter(k=>map[k].split(' ').some(x=>w.includes(x)));
+function analyze(text){
+ let p=0,n=0;const aspects={},complaints=new Set();
+ for(const c of text.toLowerCase().split(/[.!?;,]|\bbut\b|\bhowever\b|\balthough\b/)){
+  const w=c.match(/[a-z']+/g);if(!w)continue;let s=0;
+  w.forEach((x,i)=>{let v=POS.has(x)?1:NEG.has(x)?-1:0;if(v&&w.slice(Math.max(0,i-2),i).some(y=>y==='not'||y==='never'||y.endsWith("n't")))v=-v;s+=v});
+  if(s>0)p++;if(s<0)n++;
+  let found=match(ASPECTS,w);if(found.length>1&&!w.includes('quality'))found=found.filter(a=>a!=='Product quality');
+  found.forEach(a=>aspects[a]=s>0?'Positive':s<0?'Negative':'Neutral');
+  if(s<0)match(COMPLAINTS,w).forEach(x=>complaints.add(x));
+ }
+ return{text,aspects,complaints:[...complaints],sentiment:p&&n?'Mixed':p?'Positive':n?'Negative':'Neutral'};
+}
+const good=['The product quality is excellent','Delivery was quick and smooth','Great value for the price','Support staff were very helpful','The app is easy to use'];
+const bad=['delivery was very slow','the battery backup is terrible','the item arrived damaged and I want a refund','customer support was rude','it is overpriced','payment failed but I was charged, very bad'];
+const sample=()=>Array.from({length:100},(_,i)=>{const g=good[i*3%5],b=bad[(i*5+(i/6|0))%6],B=b[0].toUpperCase()+b.slice(1);return analyze([g,B,'I received the order on Monday',g+', but '+b][(i+(i/7|0))%4]+'.')});
+let data=sample();
+const $=id=>document.getElementById(id);
+const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+const tally=a=>Object.entries(a.reduce((m,k)=>(m[k]=(m[k]||0)+1,m),{})).sort((x,y)=>y[1]-x[1]);
+function bars(id,list,color){const box=$(id);box.textContent='';if(!list.length)el('p','Nothing found.',box);const max=Math.max(1,...list.map(x=>x[1]));
+ list.slice(0,5).forEach(([k,v])=>{el('div',k+': '+v,box);const b=el('div','',box);b.className='bar';b.style.width=100*v/max+'%';b.style.background=color||COL[k]})}
+function table(){const q=$('q').value.toLowerCase(),s=$('s').value;$('rows').textContent='';
+ data.filter(r=>r.text.toLowerCase().includes(q)&&(!s||r.sentiment===s)).slice(0,100).forEach(r=>{const tr=el('tr','',$('rows'));el('td',r.text,tr);const pill=el('span',r.sentiment,el('td','',tr));pill.className='pill';pill.style.color=COL[r.sentiment];el('td',Object.entries(r.aspects).map(a=>a.join(': ')).join(', '),tr)})}
+function draw(){
+ const c=Object.keys(COL).map(k=>[k,data.filter(r=>r.sentiment===k).length]);$('cards').textContent='';
+ [['Reviews',data.length],...c.map(([k,v])=>[k,Math.round(100*v/(data.length||1))+'%'])].forEach(([k,v])=>{const s=el('section','',$('cards'));el('div',k,s);el('div',v,s).className='big';s.style.setProperty('--c',COL[k]||'#ececf1')});
+ let a=0;$('ring').style.background='conic-gradient('+c.map(([k,v])=>`${COL[k]} ${a}% ${a+=100*v/(data.length||1)}%`).join()+')';
+ $('score').textContent=Math.round(100*(c[0][1]+c[3][1]/2)/(data.length||1))+'%';
+ const b=tally(data.flatMap(r=>r.complaints));bars('share',c);bars('bad',b,COL.Negative);
+ bars('good',tally(data.flatMap(r=>Object.keys(r.aspects).filter(a=>r.aspects[a]==='Positive'))),COL.Positive);
+ $('tips').textContent='';b.slice(0,3).forEach(([k,v])=>el('p',`Check ${k.toLowerCase()}: ${v} of ${data.length} reviews raise it.`,$('tips')));table()}
+$('go').onclick=()=>{const t=$('t').value.trim();if(!t){$('out').textContent='Type a review first.';return}const r=analyze(t);data.unshift(r);$('out').textContent=r.sentiment+'. '+Object.entries(r.aspects).map(a=>a.join(': ')).join(', ')+(r.complaints.length?'. Complaints: '+r.complaints.join(', '):'');draw()};
+function csv(s){const rows=[[]];let v='',q=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'){if(s[i+1]==='"'){v+='"';i++}else q=false}else v+=c}else if(c==='"')q=true;else if(c===','){rows.at(-1).push(v);v=''}else if(c==='\n'){rows.at(-1).push(v.replace(/\r$/,''));v='';rows.push([])}else v+=c}rows.at(-1).push(v);return rows}
+document.querySelectorAll('.ex').forEach(x=>x.onclick=()=>{$('t').value=x.textContent;$('go').click()});
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const[head,...body]=csv(await f.text());const i=head.findIndex(h=>h.trim().replace(/^\uFEFF/,'').toLowerCase()==='review_text');
+ const texts=i<0?[]:body.map(r=>(r[i]||'').trim()).filter(Boolean);
+ if(!texts.length){$('out').textContent='No reviews found. The file needs a review_text column.'}else{data=texts.slice(0,5000).map(analyze);$('out').textContent='Analysed '+data.length+' reviews from your file.';draw()}e.target.value=''};
+$('reset').onclick=()=>{data=sample();draw()};$('q').oninput=$('s').onchange=table;draw();
+</script></body></html>
